@@ -10,6 +10,10 @@ from threading import Lock, Timer
 
 import requests
 from requests.adapters import HTTPAdapter
+try:
+    import urllib3
+except ImportError:
+    urllib3 = None
 
 try:
     from requests_kerberos import HTTPKerberosAuth, DISABLED
@@ -276,6 +280,8 @@ class CMRESHandler(logging.Handler):
         self.auth_type = auth_type
         self.use_ssl = use_ssl
         self.verify_certs = verify_ssl
+        if not self.verify_certs and urllib3 is not None:
+            urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
         self.buffer_size = buffer_size
         self.flush_frequency_in_sec = flush_frequency_in_sec
         self.es_index_name = es_index_name
