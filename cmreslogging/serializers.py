@@ -1,22 +1,57 @@
 """ JSON serializer for Elasticsearch use
 """
-from elasticsearch.serializer import JSONSerializer
+
+import datetime
+import json
+import uuid
+from decimal import Decimal
 
 
-class CMRESSerializer(JSONSerializer):
-    """ JSON serializer inherited from the elastic search JSON serializer
+class CMRESSerializer(object):
+    """ Standalone JSON serializer for Elasticsearch log payloads.
 
-    Allows to serialize logs for a elasticsearch use.
-    Manage the record.exc_info containing an exception type.
+    Compatible with Elasticsearch 8, 9, and future major versions without
+    coupling to a specific elasticsearch-py client version.
+    Handles dates, datetimes, UUIDs, Decimals, and falls back to str()
+    for unknown types such as record.exc_info tuples.
     """
+
+    mimetype = "application/json"
+
     def default(self, data):
-        """ Default overrides the elasticsearch default method
+        """ Transform non-JSON-native types into JSON-serializable values.
 
-        Allows to transform unknown types into strings
-
-        :params data: The data to serialize before sending it to elastic search
+        :param data: The value to serialize before sending it to Elasticsearch
         """
-        try:
-            return super(CMRESSerializer, self).default(data)
-        except TypeError:
+        if isinstance(data, (datetime.date, datetime.datetime)):
+            formatted = data.isoformat()
+            if formatted != "NaT":
+                return formatted
+        if isinstance(data, uuid.UUID):
             return str(data)
+        if isinstance(data, Decimal):
+            return float(data)
+        return str(data)
+
+    def dumps(self, data):
+        """ Serialize a Python object to a compact JSON string.
+
+        :param data: The data to serialize
+        :return: Compact JSON string
+        """
+        return json.dumps(
+            data,
+            default=self.default,
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+
+    def loads(self, data):
+        """ Deserialize a JSON string or bytes payload.
+
+        :param data: JSON string or bytes
+        :return: Deserialized Python object, or None if empty
+        """
+        if not data:
+            return None
+        return json.loads(data)
